@@ -1,47 +1,65 @@
 module "eks" {
-    source = "terraform-aws-modules/eks/aws"
-    version = "17.24.0"
-    cluster_name = "${var.environment}-${var.cluster_name}"
-    cluster_version = var.cluster_version
-    subnets = var.private_subnets
-    vpc_id = var.vpc_id
-    enable_irsa = true
-    workers_group_defaults = {
-        root_volume_type = "gp2"
-    }
-    worker_groups = [
-        {
-            name                          = "${var.environment}-${var.cluster_name}-worker-group"
-            instance_type                 = var.instance_type
-            additional_userdata           = "echo nothing"
-            additional_security_group_ids = [var.additional_security_group_ids]
-            asg_desired_capacity          = var.worker_count
-        },
-    ]
-    workers_additional_policies = [
-      aws_iam_policy.fluentbit_cloudwatch_access.arn,
-      "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
-    ]
-    map_roles = [
-        {
-            rolearn  = module.eks.worker_iam_role_arn
-            username = "system:node:{{EC2PrivateDNSName}}"
-            groups = [
-                "system:bootstrappers",
-                "system:nodes",
-            ]
+  source  = "terraform-aws-modules/eks/aws"
+  version = "21.15.1"
+
+  name               = local.cluster_name
+  kubernetes_version = var.cluster_version
+  subnet_ids         = var.private_subnets
+  vpc_id             = var.vpc_id
+  enable_irsa        = true
+
+  # Preserve public access for Terraform runners outside the VPC.
+  endpoint_public_access       = true
+  endpoint_private_access      = true
+  endpoint_public_access_cidrs = var.endpoint_public_access_cidrs
+  authentication_mode          = "API"
+  access_entries               = local.access_entries
+  enabled_log_types            = ["api", "audit", "authenticator"]
+
+  addons = {
+    vpc-cni    = { before_compute = true }
+    kube-proxy = {}
+    coredns    = {}
+  }
+
+  eks_managed_node_groups = {
+    workers = {
+      name                   = "${local.cluster_name}-workers"
+      ami_type               = "AL2023_x86_64_STANDARD"
+      instance_types         = [var.instance_type]
+      min_size               = var.worker_count
+      desired_size           = var.worker_count
+      max_size               = var.worker_count
+      vpc_security_group_ids = compact([var.additional_security_group_ids])
+      iam_role_additional_policies = {
+        fluentbit        = aws_iam_policy.fluentbit_cloudwatch_access.arn
+        cloudwatch_agent = "arn:${data.aws_partition.current.partition}:iam::aws:policy/CloudWatchAgentServerPolicy"
+      }
+      block_device_mappings = {
+        root = {
+          device_name = "/dev/xvda"
+          ebs = {
+            volume_size           = 20
+            volume_type           = "gp3"
+            encrypted             = true
+            delete_on_termination = true
+          }
         }
-    ]
-    map_users = var.map_users
-    tags      = var.tags
+      }
+    }
+  }
+
+  tags = var.tags
 }
 
 module "lb_role" {
-  source    = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
-  version   = "5.41.0"
+  source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
+  version = "6.2.3"
 
-  role_name = "${var.environment}_${var.cluster_name}_eks_lb"
+  name                                   = "${var.environment}_${var.cluster_name}_eks_lb"
+  use_name_prefix                        = false
   attach_load_balancer_controller_policy = true
+  tags                                   = var.tags
 
   oidc_providers = {
     main = {
@@ -54,11 +72,12 @@ module "lb_role" {
 resource "helm_release" "lb" {
   name       = "aws-load-balancer-controller"
   repository = "https://aws.github.io/eks-charts"
-  version    = "1.7.2"
+  version    = "1.14.0"
   chart      = "aws-load-balancer-controller"
   namespace  = "kube-system"
   depends_on = [
-    kubernetes_service_account.service-account
+    kubernetes_service_account.service-account,
+    module.eks.eks_managed_node_groups
   ]
 
   set {
@@ -93,26 +112,25 @@ resource "helm_release" "lb" {
 }
 
 resource "kubernetes_service_account" "service-account" {
+  depends_on = [module.eks.access_policy_associations]
   metadata {
-    name = "aws-load-balancer-controller"
+    name      = "aws-load-balancer-controller"
     namespace = "kube-system"
     labels = {
-        "app.kubernetes.io/name"= "aws-load-balancer-controller"
-        "app.kubernetes.io/component"= "controller"
+      "app.kubernetes.io/name"      = "aws-load-balancer-controller"
+      "app.kubernetes.io/component" = "controller"
     }
     annotations = {
-      "eks.amazonaws.com/role-arn" = module.lb_role.iam_role_arn
+      "eks.amazonaws.com/role-arn"               = module.lb_role.arn
       "eks.amazonaws.com/sts-regional-endpoints" = "true"
     }
   }
 }
 
-data "aws_eks_cluster" "cluster" {
-    name = module.eks.cluster_id
-}
+data "aws_partition" "current" {}
 
 data "aws_eks_cluster_auth" "cluster" {
-    name = module.eks.cluster_id
+  name = module.eks.cluster_name
 }
 
 resource "aws_iam_policy" "fluentbit_cloudwatch_access" {
