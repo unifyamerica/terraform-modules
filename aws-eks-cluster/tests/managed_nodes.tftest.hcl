@@ -32,7 +32,7 @@ mock_provider "cloudinit" {}
 mock_provider "null" {}
 
 variables {
-  cluster_name                  = "eagle"
+  cluster_name                  = "demo"
   cluster_version               = "1.34"
   private_subnets               = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
   vpc_id                        = "vpc-0123456789abcdef0"

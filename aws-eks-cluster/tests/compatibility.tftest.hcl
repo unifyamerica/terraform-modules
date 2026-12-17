@@ -10,7 +10,7 @@ mock_provider "helm" {}
 override_module {
   target = module.eks
   outputs = {
-    cluster_name                       = "staging-eagle"
+    cluster_name                       = "staging-demo"
     cluster_endpoint                   = "https://eks.example.invalid"
     cluster_certificate_authority_data = "dGVzdC1vbmx5"
     cluster_security_group_id          = "sg-0123456789abcdef0"
@@ -18,18 +18,18 @@ override_module {
     oidc_provider_arn                  = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-west-2.amazonaws.com/id/EXAMPLE"
     access_policy_associations         = {}
     eks_managed_node_groups = {
-      workers = { iam_role_arn = "arn:aws:iam::123456789012:role/staging-eagle-workers" }
+      workers = { iam_role_arn = "arn:aws:iam::123456789012:role/staging-demo-workers" }
     }
   }
 }
 
 override_module {
   target  = module.lb_role
-  outputs = { arn = "arn:aws:iam::123456789012:role/staging_eagle_eks_lb" }
+  outputs = { arn = "arn:aws:iam::123456789012:role/staging_demo_eks_lb" }
 }
 
 variables {
-  cluster_name                  = "eagle"
+  cluster_name                  = "demo"
   cluster_version               = "1.34"
   private_subnets               = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
   vpc_id                        = "vpc-0123456789abcdef0"
@@ -70,9 +70,9 @@ run "preserves_admin_access_without_reserved_groups" {
   }
   assert {
     condition = (
-      output.cluster_id == "staging-eagle" &&
+      output.cluster_id == "staging-demo" &&
       output.worker_security_group_id == "sg-0123456789abcdef1" &&
-      output.worker_iam_role_arn == "arn:aws:iam::123456789012:role/staging-eagle-workers" &&
+      output.worker_iam_role_arn == "arn:aws:iam::123456789012:role/staging-demo-workers" &&
       output.config_map_aws_auth == null
     )
     error_message = "Legacy outputs must map to the new cluster name, node security group, and managed node role."
@@ -80,7 +80,7 @@ run "preserves_admin_access_without_reserved_groups" {
   assert {
     condition = (
       yamldecode(output.kubectl_config).users[0].user.exec.command == "aws" &&
-      yamldecode(output.kubectl_config).users[0].user.exec.args == ["eks", "get-token", "--cluster-name", "staging-eagle", "--region", "us-west-2"] &&
+      yamldecode(output.kubectl_config).users[0].user.exec.args == ["eks", "get-token", "--cluster-name", "staging-demo", "--region", "us-west-2"] &&
       yamldecode(output.kubectl_config).clusters[0].cluster.server == "https://eks.example.invalid"
     )
     error_message = "Kubeconfig must generate renewable credentials for the correct cluster and region."

@@ -71,3 +71,9 @@ variable "endpoint_public_access_cidrs" {
   type        = list(string)
   default     = ["0.0.0.0/0"]
 }
+
+variable "load_balancer_controller_policy_name" {
+  description = "Optional IAM policy name for the controller. A null value uses the IAM module default."
+  type        = string
+  default     = null
+}

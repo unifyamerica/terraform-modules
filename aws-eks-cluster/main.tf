@@ -57,6 +57,7 @@ module "lb_role" {
   version = "6.2.3"
 
   name                                   = "${var.environment}_${var.cluster_name}_eks_lb"
+  policy_name                            = var.load_balancer_controller_policy_name
   use_name_prefix                        = false
   attach_load_balancer_controller_policy = true
   tags                                   = var.tags
@@ -76,6 +77,7 @@ resource "helm_release" "lb" {
   chart      = "aws-load-balancer-controller"
   namespace  = "kube-system"
   depends_on = [
+    module.lb_role,
     kubernetes_service_account.service-account,
     module.eks.eks_managed_node_groups
   ]

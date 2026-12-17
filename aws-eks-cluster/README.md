@@ -17,6 +17,8 @@ a static short-lived token, during long deployments.
 
 ## Inputs and behavior
 
+Set `load_balancer_controller_policy_name` to keep an existing controller IAM policy name or give each installation a distinct name. When omitted, the IAM module selects its default name.
+
 The cluster name is `${environment}-${cluster_name}`. Existing VPC and private
 subnet IDs are required. `instance_type` must be compatible with x86-64 AL2023.
 `worker_count` is a positive integer and sets fixed minimum, desired, and maximum
@@ -41,6 +43,8 @@ preserving the legacy public endpoint behavior; callers can supply runner CIDRs.
 `region`, `controller_image_repo`, and `tags` retain their existing meanings.
 
 ## Outputs
+
+`kms_key_arn` and `oidc_provider_arn` identify the cluster key and identity provider for scoped IAM permissions.
 
 Legacy output names are retained. `cluster_id` returns the cluster **name** (the
 modern upstream `cluster_id` is for Outposts). `worker_security_group_id` returns

@@ -70,3 +70,11 @@ output "worker_iam_role_arn" {
   description = "worker iam role arn"
   value       = module.eks.eks_managed_node_groups["workers"].iam_role_arn
 }
+
+output "kms_key_arn" {
+  value = module.eks.kms_key_arn
+}
+
+output "oidc_provider_arn" {
+  value = module.eks.oidc_provider_arn
+}
